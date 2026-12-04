@@ -147,7 +147,8 @@ Undergraduate Research Assistant in the Department of Computer Science and Techn
 ## Teaching
 
 <div class="teaching-timeline">
-{% for post in site.teaching %}
+{% assign teaching_posts = site.teaching | sort: 'date' | reverse %}
+{% for post in teaching_posts %}
   {% include portfolio-teaching.html %}
 {% endfor %}
 </div>

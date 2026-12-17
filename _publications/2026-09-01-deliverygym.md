@@ -1,15 +1,16 @@
 ---
 title: "DeliveryGym: An RL Environment for Long-Horizon Embodied Agent Planning with Adaptive Curriculum"
 collection: publications
-category: preprints
-status: preprint
+category: conferences
+status: accepted
+publication_year: 2027
 permalink: /publication/2026-deliverygym
-excerpt: 'Preprint, September 2026. arXiv:2609.19801.'
+excerpt: 'Accepted to ICLR 2027. arXiv:2609.19801.'
 date: 2026-09-01
-venue: 'arXiv'
+venue: 'ICLR 2027 · Accepted'
 paperurl: 'https://arxiv.org/abs/2609.19801'
 codeurl: 'https://github.com/mk322/DeliveryGym'
-citation: 'Haoqiang Kang, Yiming Zhang, Yiyang Guo, Chuying Li, Jianzhi Shen, Tianruo Rose Xu, Xiaokang Ye, Lianhui Qin. DeliveryGym: An RL Environment for Long-Horizon Embodied Agent Planning with Adaptive Curriculum. arXiv preprint arXiv:2609.19801, September 2026.'
+citation: 'Haoqiang Kang, Yiming Zhang, Yiyang Guo, Chuying Li, Jianzhi Shen, Tianruo Rose Xu, Xiaokang Ye, Lianhui Qin. DeliveryGym: An RL Environment for Long-Horizon Embodied Agent Planning with Adaptive Curriculum. Accepted to the International Conference on Learning Representations (ICLR), 2027.'
 share: false
 hide_auto_published: true
 show_paper_link: true

@@ -9,7 +9,7 @@ layout: default
       <div class="detail-kicker-row">
         <div class="detail-context">
           {% if institution_key %}{% include institution-logo.html key=institution_key %}{% endif %}
-          <div><p class="eyebrow">{{ section_label }} / {% if page.semester %}{{ page.semester }}{% else %}{{ page.date | date: '%B %Y' }}{% endif %}</p>
+          <div><p class="eyebrow">{{ section_label }} / {% if page.publication_year %}{{ page.publication_year }}{% elsif page.semester %}{{ page.semester }}{% else %}{{ page.date | date: '%B %Y' }}{% endif %}</p>
           {% if page.collection == 'teaching' %}<span class="role-label{% if page.type == 'Head Teaching Assistant' %} role-label--head{% endif %}">{{ page.type }}</span>{% endif %}
           <p class="detail-venue">{{ page.venue }}{% if page.status == 'preprint' %} · Preprint{% endif %}</p></div>
         </div>

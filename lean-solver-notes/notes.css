@@ -6,7 +6,6 @@ header{height:82px;border-bottom:1px solid var(--line)}
 a{color:var(--rose);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:4px}
 header a{display:flex;align-items:center;gap:9px;font:600 21px var(--serif);color:var(--ink)}
-header .pdf{font:600 14px var(--sans);color:var(--rose)}
 footer{font-size:14px;padding:24px 0 52px;border-top:1px solid var(--line)}
 .layout{display:grid;grid-template-columns:214px minmax(0,734px);justify-content:space-between;gap:34px;margin:58px 0 0}
 nav{position:sticky;top:38px;align-self:start;font-size:14px}

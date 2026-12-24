@@ -58,7 +58,7 @@ Research Intern, advised by <a href="https://lianhui.ucsd.edu/" target="_blank" 
 Undergraduate Researcher, advised by <a href="https://danielhl.github.io/" target="_blank" rel="noopener noreferrer">Professor Daniel Halpern-Leistner</a>.
 
 - **Lean Proof Arena and LaTeX-to-Lean autoformalization (2026)**
-- **Co-evolving benchmarks for mathematical reasoning (2026–present)** · [Lean solver meeting notes](/lean-solver-notes/)
+- **Co-evolving benchmarks for mathematical reasoning (2026–present)** · [Research Update](/lean-solver-notes/)
 
 </details>
 

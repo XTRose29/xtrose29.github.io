@@ -91,3 +91,8 @@ section{padding:14px 0}
 table,figure,.note,details,.count,li{break-inside:avoid}
 h2,h3{break-after:avoid}
 }
+section ul{padding-left:1.25em;margin:12px 0 18px}
+section ul li{margin:8px 0}
+section ul strong{color:var(--blue)}
+details .math{font-size:18px}
+details thead th{border-top:1px solid var(--line)}

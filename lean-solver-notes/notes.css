@@ -11,7 +11,8 @@ nav a{display:block;margin-left:-1px;border-left:2px solid var(--line);padding:9
 nav a[aria-current]{color:var(--rose);border-color:currentColor;font-weight:600}
 h1,h2,h3,p,figure{margin:0}
 h1,h2{font:normal clamp(43px,4.8vw,62px)/1.05 var(--serif);letter-spacing:-.034em;text-wrap:balance}
-h1{grid-column:2;margin:0 0 26px}
+h1{grid-column:2;margin:0 0 26px;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 20px}
+h1 time{font:normal 18px/1.4 var(--sans);letter-spacing:normal;color:var(--muted);white-space:nowrap}
 p{margin:14px 0}
 caption,figcaption,details p{color:var(--muted);font-size:14px;line-height:1.58}
 section{border-top:1px solid var(--line);padding:40px 0 32px;scroll-margin-top:12px}

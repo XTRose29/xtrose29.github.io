@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Which Lean proof attempt should we run next? · Rose Xu</title>
+<meta name="description" content="Research meeting notes on estimating solver strength, predicting proof success and choosing solver–task pairs under a budget.">
+<link rel="icon" href="/images/rose.svg" type="image/svg+xml">
+<link rel="stylesheet" href="notes.css">
+</head>
+<body id="top">
+<header><a href="/#research"><img src="/images/rose.svg" width="28" height="28" alt=""> Rose Xu</a><a class="pdf" href="brief.pdf">One-page PDF <span aria-hidden="true">↗</span></a></header>
+<div class="layout">
+<nav aria-label="Contents">
+<div class="label">Meeting notes</div>
+<a href="#strength">01 &nbsp; Strength &amp; difficulty</a>
+<a href="#prediction">02 &nbsp; Solve probability</a>
+<a href="#selection">03 &nbsp; Pair selection</a>
+<a href="#discussion">04 &nbsp; Decisions</a>
+</nav>
+<main>
+<div class="label">Cornell Math + AI Lab &nbsp; / &nbsp; December 2026</div>
+<h1>Which Lean proof attempt should we run next?</h1>
+<p class="lead">A solver can help twice. It can prove a theorem, and even a failed attempt can tell us how likely another solver is to succeed.</p>
+<p>At roughly $2,000 in additional spend, our historical replay averaged <strong>18.75 new solves</strong> when we prioritized both learning and solving, versus <strong>19.33</strong> when we optimized for solves per dollar alone. Adding information gain improved predictions in all 40 splits. Should we test this trade-off in production?</p>
+<p class="meta">Data frozen 23 December 2026 at 09:30 UTC · Exploratory results</p>
+<dl class="count"><div><dt>Projects</dt><dd>46</dd></div><div><dt>Node versions</dt><dd>2,145</dd></div><div><dt>Solver configs</dt><dd>47</dd></div><div><dt>Distinct pairs</dt><dd>5,751</dd></div><div><dt>Proof attempts</dt><dd>7,094</dd></div></dl>
+<section id="strength">
+<h2><span>01</span>Estimating strength and difficulty</h2>
+<p>A <em>node</em> is a proof obligation from a research manuscript. Solvers succeeded on <strong>41.2%</strong> of attempts on open nodes and <strong>97.0%</strong> on previously solved nodes. The overall rate of 70.7% depends heavily on which tasks each solver received.</p>
+<h3>How much does difficulty explain?</h3>
+<p>We fit separate proportional hazards models for dollars and minutes. At fixed context, solver <i>i</i> has strength <i>θ<sub>i</sub></i>, node <i>j</i> has difficulty <i>b<sub>j</sub></i>, and <i>a<sub>i</sub></i> controls how quickly the solve rate falls as tasks get harder.</p>
+<div class="math"><span>λ<sub>ij</sub> = exp(θ<sub>i</sub> − a<sub>i</sub>b<sub>j</sub>)</span><span>P(solve by c) = 1 − exp(−λ<sub>ij</sub> c)</span></div>
+<p>We judge these estimates by how well they predict later outcomes. Unsuccessful runs contribute the time or money spent before stopping.</p>
+<table>
+<caption>2,930 held-out attempts · Mean negative log likelihood, lower is better within each column</caption>
+<thead><tr><th>Difficulty model</th><th>Per dollar</th><th>Per minute</th></tr></thead>
+<tbody>
+<tr><th>No node effect</th><td>2.462</td><td>3.160</td></tr>
+<tr><th>Shared slope (a = 1)</th><td>2.128</td><td>2.832</td></tr>
+<tr><th>Solver-specific slopes</th><td>2.010</td><td>2.772</td></tr>
+</tbody></table>
+<p>Difficulty improved both models. Solver-specific slopes performed best across three time windows combined, but lost to the shared slope in the latest window. For dollars, loss rose from 1.988 to 2.082. I’d keep the shared slope as the reference and test whether pulling sparse solvers’ slopes toward one improves stability.</p>
+<details open><summary>How much should we trust the leaderboard?</summary>
+<p>Among 24 configurations with at least 100 attempts, the Sol 6.1 harness led per dollar. Its estimated rate was only 1.01 times that of its extra-high-effort variant, with an approximate 95% interval of 0.83–1.23. These data leave either solver in contention. The Sol 6.2 extra-high-effort harness led per minute in all 46 fits that each left one project out.</p>
+<p>Limited coverage explains part of the wide uncertainty bars. The median width of the model’s 95% interval for log strength per dollar was <strong>2.89 below 100 attempts</strong> and <strong>0.33 at or above 100</strong>. Restricting the task mix to open nodes also changed the ranking.</p>
+</details>
+</section>
+<section id="prediction">
+<h2><span>02</span>Predicting a successful proof</h2>
+<p>For a new node, we can use the Lean declaration and its dependencies before any solver has tried it. We extend the Rasch model with a structural estimate of difficulty and update the remaining node effect as results arrive.</p>
+<div class="math"><span>p<sub>ij</sub> = σ(s<sub>i</sub> − d<sub>j</sub> + γᵀz<sub>ij</sub>)</span><span>d<sub>j</sub> = βᵀx<sub>j</sub> + u<sub>j</sub></span></div>
+<p>Here <i>s</i> measures solver strength on the log-odds scale, <i>z</i> captures context and budget, and <i>x</i> describes the task. The residual <i>u</i> starts at zero. We trained on earlier attempts and tested the first eligible attempt on each new node.</p>
+<figure>
+<figcaption>First attempts on 1,447 nodes across 35 projects · Log loss ↓</figcaption>
+<div class="bars">
+<div><span>Solver only</span><i style="--w:92.7%"></i><b>0.834</b></div>
+<div><span>Rasch</span><i style="--w:84.8%"></i><b>0.763</b></div>
+<div><span>Contextual Rasch</span><i style="--w:73.2%"></i><b>0.659</b></div>
+<div><span>+ Lean &amp; graph</span><i style="--w:60.1%"></i><b>0.541</b></div>
+<div class="highlight"><span>+ All task features</span><i style="--w:59.5%"></i><b>0.535</b></div>
+<div><span>Ensemble</span><i style="--w:58.9%"></i><b>0.530</b></div>
+</div>
+</figure>
+<p><strong>Task structure reduced log loss by 18.8%</strong> relative to contextual Rasch. The improvement held in 29 of 35 projects. Most of it came from statement length, dependency depth and the number of direct dependencies. Adding informal proof features helped slightly. The ensemble’s small additional gain was inconclusive.</p>
+<p>On the 628 first attempts from projects absent from the corresponding training set, loss improved from 0.693 to 0.546. Calibration still needs work. The structural model predicted 61.7% success on average, while 72.9% succeeded.</p>
+<h3>Can one solver teach us about another?</h3>
+<p>On 119 open nodes with matched context and budget, we updated difficulty using an earlier attempt by another solver. Log loss for the next solver fell from <strong>0.594 to 0.513</strong>. Most earlier attempts failed (107 of 119), so the evidence is strongest for retries.</p>
+<details><summary>Validation and uncertainty</summary>
+<p>We trained on prior records at three cutoffs, November 24, December 4 and December 12. Test windows ended at the next cutoff or the data freeze. On the 1,447 first attempts, 53.3% succeeded and the structural model predicted 50.9% on average.</p>
+<p>Resampling whole projects 3,000 times while keeping forecasts fixed gave 95% intervals for the change in loss of −0.203 to −0.055 for adding structure, −0.014 to +0.0035 for the ensemble, and −0.114 to −0.044 for the earlier-solver update. On 69 retries with identical input hashes, loss fell from 0.616 to 0.528.</p></details>
+</section>
+<section id="selection">
+<h2><span>03</span>Choosing the next solver–node pair</h2>
+<p>We want to close open nodes and learn which solvers work well on which tasks. For each eligible pair, we add the expected information about strength and difficulty to the probability of a new solve, then divide by predicted cost.</p>
+<div class="math">R<sub>ij</sub> = (I<sub>solver</sub> + I<sub>node</sub> + 1<sub>open</sub> p<sub>ij</sub>) / Ĉ<sub>ij</sub></div>
+<p>We sample distinct nodes using each node’s best priority, then sample a solver within each node. Both draws weight choices by squared priority. We refit after batches of up to 50 attempts. The frozen control tracks closures while keeping its initial estimates.</p>
+<h3>What do we get for the same spend?</h3>
+<p>We replayed 2,267 historical pairs on 393 matched nodes. Each split hid one result per node for testing and revealed one to initialize all policies. The 40 splits reuse the same pool.</p>
+<div class="budget" hidden><span>Additional budget</span><div role="group" aria-label="Additional budget in US dollars">
+<button type="button" data-budget="500" aria-pressed="false">$500</button><button type="button" data-budget="1000" aria-pressed="false">$1,000</button><button type="button" data-budget="2000" aria-pressed="true">$2,000</button>
+</div></div>
+<div aria-live="polite" aria-atomic="true">
+<table id="replay">
+<caption>Mean results at about <span id="amount">$2,000</span> beyond the common start</caption>
+<thead><tr><th>Selection rule</th><th>New solves ↑</th><th>Test log loss ↓</th></tr></thead>
+<tbody>
+<tr><th>Uniform pairs</th><td>9.58</td><td>0.2488</td></tr>
+<tr><th>Solve probability per dollar</th><td>19.33</td><td>0.2623</td></tr>
+<tr><th>Frozen priority</th><td>17.88</td><td>0.2452</td></tr>
+<tr class="highlight"><th>Priority with refitting</th><td>18.75</td><td>0.2419</td></tr>
+</tbody></table>
+<p id="trade" class="note">At $2,000, adding information gain gave up 0.58 solves on average and improved test loss in all 40 splits. Refitting added 0.88 solves over frozen priority.</p>
+</div>
+<details><summary>Does the ranking transfer to other nodes?</summary>
+<p>At the $2,000 threshold, a rule targeting ranking uncertainty reached a Spearman correlation of 0.994 with the dollar ranking fitted on the same panel. That reference includes the acquired observations. Correlation fell to 0.798 against a ranking fitted on 1,752 different nodes. Refitted priority reached 0.938 on that second comparison, versus 0.833 for solve-only. The two samples share 36 projects and differ in how often nodes were open.</p>
+<p>Each split started with about $1,949 in historical spend. We include the last attempt that crossed the extra spending threshold. Replay can only reveal pairs that actually ran. It cannot capture how a different policy would change future tasks.</p>
+</details>
+<h3>What if the node is already chosen?</h3>
+<p>In a separate analysis of 4,784 logged decisions across 34 projects, the deployed scheduler solved <strong>30.4%</strong> of dispatched open nodes immediately. Reweighting the same eligible solver lists gave an estimated <strong>34.7%</strong> for a rule based on recalibrated success per minute.</p>
+<p class="meta">Estimated change +4.31 percentage points (95% project bootstrap interval +3.40 to +5.26). This broader sample includes operational failures. It estimates one decision given the historical node and menu. A live trial is still needed to measure the effect on the full pipeline.</p>
+</section>
+<section id="discussion">
+<h2><span>04</span>Decisions for our meeting</h2>
+<ol>
+<li><strong>Which leaderboard should we report?</strong> Should we keep a shared slope as the reference, test partial pooling for solver-specific slopes, and show an open-node ranking alongside the overall ranking?</li>
+<li><strong>Which forecast should drive selection?</strong> Start with the simpler structural model and check its calibration on new projects. Can we confirm which context fields are available before dispatch?</li>
+<li><strong>Can we run a controlled pilot on production?</strong> Compare the current scheduler, recalibrated solve-only selection and information-aware selection. What spend limit and run window can we allocate?</li>
+</ol>
+<p class="note"><strong>Proposed pilot.</strong> Randomize matched task pools across arms, keep budgets equal and maintain separate model states. Respect author provider restrictions. Record eligible candidates, both draw probabilities, costs, times and failures. Compare verified new solves and log loss on a common hidden panel at the same spend.</p>
+</section>
+<footer><a href="/#research">← Rose Xu · Research</a><a href="#top">Back to top ↑</a></footer>
+</main>
+</div>
+<script src="notes.js"></script>
+</body>
+</html>

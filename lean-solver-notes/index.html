@@ -10,33 +10,28 @@
 <link rel="stylesheet" href="notes.css">
 </head>
 <body id="top">
-<header><a href="/#research"><img src="/images/rose.svg" width="28" height="28" alt=""> Rose Xu</a></header>
 <div class="layout">
+<h1>Research Update</h1>
 <nav aria-label="Contents">
-<div class="label">Meeting notes</div>
 <a href="#strength">01 &nbsp; Strength &amp; difficulty</a>
 <a href="#prediction">02 &nbsp; Solve probability</a>
 <a href="#selection">03 &nbsp; Pair selection</a>
-<a href="#discussion">04 &nbsp; Decisions</a>
 </nav>
 <main>
-<div class="label">Cornell Math + AI Lab &nbsp; / &nbsp; December 2026</div>
-<h1>Research Update</h1>
-<p class="lead">How well can we predict which Lean proofs will succeed, and which solver–task pairs should we try next?</p>
-<p class="meta">Data frozen 23 December 2026 at 09:30 UTC · Exploratory results</p>
-<dl class="count"><div><dt>Projects</dt><dd>46</dd></div><div><dt>Node versions</dt><dd>2,145</dd></div><div><dt>Solver configs</dt><dd>47</dd></div><div><dt>Distinct pairs</dt><dd>5,751</dd></div><div><dt>Proof attempts</dt><dd>7,094</dd></div></dl>
 <section id="strength">
 <h2><span>01</span>Estimating strength and difficulty</h2>
 <h3>Methods tested</h3>
-<p>A node is a proof obligation. Solvers succeeded on 41.2% of attempts on open nodes and 97.0% on previously solved nodes. To account for different task mixes, we fitted three exponential proportional hazards models separately for dollars and minutes.</p>
+<p>A node is a Lean proof obligation. Solvers succeeded on 41.2% of attempts on open nodes and 97.0% on previously solved nodes. To account for differences in task mix, we fitted three exponential proportional hazards models. Each estimates a solve rate per dollar or per minute.</p>
 <ul>
-<li><strong>Solver baseline.</strong> Estimate a solve rate for each configuration, adjusting for whether definitions were filled in.</li>
-<li><strong>Shared slope.</strong> Add difficulty <i>b<sub>j</sub></i> for each node. A unit of difficulty reduces every solver’s log rate by one.</li>
-<li><strong>Solver-specific slopes.</strong> Learn how quickly each solver’s rate drops as difficulty rises. A smaller slope means a smaller drop.</li>
+<li><strong>Solver baseline.</strong> Estimate one rate per solver configuration, adjusting for whether definitions were filled in. At the same budget and with the same definition setting, a solver gets the same forecast on every node.</li>
+<li><strong>Shared slope.</strong> Estimate a difficulty for each node from all solvers that tried it. Each extra unit of difficulty multiplies every solver’s rate by about 0.37. The ratio between two solvers’ rates stays constant across nodes.</li>
+<li><strong>Solver-specific slopes.</strong> Learn a separate sensitivity to difficulty for each solver. A solver with a lower starting rate can overtake a faster one on hard nodes if its rate declines more slowly. We shrink slopes toward one when evidence is sparse.</li>
 </ul>
-<details><summary>Model and evaluation protocol</summary>
+<details><summary>How we fit the rates and estimate uncertainty</summary>
 <div class="math"><span>λ<sub>ij</sub> = exp(θ<sub>i</sub> − a<sub>i</sub>b<sub>j</sub>)</span><span>P(solve by c) = 1 − exp(−λ<sub>ij</sub> c)</span></div>
-<p>At fixed context, θ measures strength, a measures sensitivity to difficulty and c is a dollar or time budget. The baseline omits the difficulty term. The shared model sets a = 1. We treat an unsuccessful run as censored at its recorded spend or duration. We evaluate strength and difficulty indirectly by predicting later attempts.</p>
+<p>At fixed context, θ<sub>i</sub> is solver <i>i</i>’s log rate on an average node, b<sub>j</sub> is node difficulty and a<sub>i</sub> is a positive slope. The baseline drops the difficulty term. The shared model sets every slope to one. We fit dollars and minutes separately, assuming a constant rate within each attempt.</p>
+<p>Each attempt contributes λ<sub>ij</sub> t − y log λ<sub>ij</sub> to the negative log likelihood. Here <i>t</i> is actual spend or elapsed time and <i>y</i> is one for a verified proof and zero otherwise. An unsuccessful attempt is right-censored. It tells us the solver had yet to find a proof by <i>t</i>.</p>
+<p>We fit on earlier attempts with a penalty on large parameter values and score later attempts in three time windows. For the shared model, we approximate joint uncertainty from the curvature of the penalized loss and report log strength ± 1.96 standard errors. We also refit after omitting each project in turn to check how much the rankings move.</p>
 </details>
 <h3>Results &amp; takeaway</h3>
 <table>
@@ -57,15 +52,21 @@
 <section id="prediction">
 <h2><span>02</span>Predicting a successful proof</h2>
 <h3>Methods tested</h3>
+<p>Here the outcome is binary. Before an attempt starts, what is the probability that it will produce a verified proof? We add one source of information at a time and score the forecasts using log loss.</p>
 <ul>
-<li><strong>Solver only and Rasch.</strong> Start with a success probability per solver. Rasch adds a difficulty estimate for each node. For an unseen node, its fitted effect defaults to zero.</li>
-<li><strong>Contextual Rasch.</strong> Add open status, budget cap, filled definitions and the number of supplied helpers.</li>
-<li><strong>Structural Rasch.</strong> Estimate initial difficulty from Lean statement length, dependency depth and direct dependency count. Then add the presence and length of the informal proof. Update the remaining node effect when a result arrives.</li>
-<li><strong>Ensemble.</strong> Average forecasts from structural Rasch, a model with base-model pooling and solver-specific feature effects, and gradient-boosted trees.</li>
+<li><strong>Solver only.</strong> Fit a regularized logistic regression with one effect per solver configuration. The forecast depends only on that solver’s history, with sparse estimates pulled toward the overall rate.</li>
+<li><strong>Rasch.</strong> Fit solver strength and node difficulty jointly. Success becomes more likely as strength exceeds difficulty. A new node starts at average difficulty, so the first forecast relies on the solver estimate.</li>
+<li><strong>Contextual Rasch.</strong> Adjust the log odds for whether the node is open, the log budget cap, whether definitions are filled in and the number of supplied helpers. These variables distinguish different conditions for the same task.</li>
+<li><strong>Lean and graph features.</strong> Estimate difficulty before any solver has tried a node. Use the length of its Lean declaration, its depth in the dependency graph and the number of direct dependencies.</li>
+<li><strong>Structural Rasch.</strong> Add whether an informal proof is available and its length. Keep a residual difficulty for each node so that observed attempts can revise the estimate from task features.</li>
+<li><strong>Ensemble.</strong> Average three probabilities with equal weights. Structural Rasch captures shared task effects, a second logistic model allows related solver configurations to share information, and boosted trees capture nonlinear patterns.</li>
 </ul>
-<details><summary>Structural model and additional fits</summary>
+<details><summary>How task features, prior attempts and alternative models enter the forecast</summary>
 <div class="math"><span>p<sub>ij</sub> = σ(s<sub>i</sub> − d<sub>j</sub> + γᵀz<sub>ij</sub>)</span><span>d<sub>j</sub> = βᵀx<sub>j</sub> + u<sub>j</sub></span></div>
-<p>Here σ is the logistic function, s is solver strength, z captures context and x describes the task. The node residual u starts at zero. We also tested whether allowing nonlinear or solver-specific responses to task features improves predictions.</p>
+<p>In structural Rasch, σ is the logistic function, <i>s</i> is solver strength, <i>z</i> describes the attempt context and <i>x</i> describes the task. We standardize task features using training data. On a first attempt, the residual <i>u</i> is zero and the features supply the initial difficulty.</p>
+<p><strong>Learning from another solver.</strong> In a separate retry test we hold out the entire project and match two attempts on context and budget. Starting from a standard normal distribution over <i>u</i>, we give more weight to values that make the first solver’s observed outcome likely. We then average the second solver’s predicted probability over this updated distribution.</p>
+<p><strong>Logistic variants.</strong> Pooling gives configurations that use the same base model a shared effect. Piecewise terms allow feature slopes to change at the training mean and one standard deviation on either side. Interactions let each solver respond differently to task features, with a stronger penalty to limit overfitting. The second ensemble member combines all three changes.</p>
+<p><strong>Tree variants.</strong> Gradient boosting builds 100 small trees in sequence, each correcting earlier predictions. Extra Trees averages 240 randomized trees. Both use solver identity, base model, task features and context. Only boosting enters the ensemble.</p>
 <table>
 <caption>Additional first-attempt comparisons · Same 1,447 nodes</caption>
 <thead><tr><th>Variant</th><th>Log loss ↓</th></tr></thead>
@@ -102,19 +103,21 @@
 <section id="selection">
 <h2><span>03</span>Choosing the next solver–node pair</h2>
 <h3>Methods tested</h3>
+<p>We replayed 2,267 historical pairs on 393 matched nodes. In each of 40 splits, we hid one result per node for testing and revealed another to give all four rules the same starting information. We measured new solves and prediction loss on the hidden results at comparable spend.</p>
 <ul>
-<li><strong>Uniform pairs.</strong> Sample uniformly from the remaining observed solver–node pairs.</li>
-<li><strong>Solve-only.</strong> Prioritize the chance of closing a still-open node divided by predicted cost.</li>
-<li><strong>Frozen priority.</strong> Add the estimated information gained about both solver strength and node difficulty. Track closures but keep the initial model estimates fixed.</li>
-<li><strong>Refitted priority.</strong> Use the same score and update the prediction, cost and uncertainty estimates after each batch of up to 50 attempts.</li>
+<li><strong>Uniform pairs.</strong> Draw directly from the remaining recorded pairs without replacement. Every pair has the same chance, so nodes with more available solvers are more likely to be selected.</li>
+<li><strong>Solve-only.</strong> Divide predicted success probability by expected spend. Once a node is solved, its score drops to zero. This rule favors inexpensive attempts with a high chance of adding a new solve.</li>
+<li><strong>Frozen priority.</strong> Give a pair extra credit for reducing uncertainty about the solver and the node. Keep the initial forecasts, costs and uncertainties fixed. After a solve, remove the reward for closing that node while retaining its information value.</li>
+<li><strong>Refitted priority.</strong> After each batch of up to 50 attempts, use the newly revealed outcomes and costs to refit the models. Recompute each pair’s score so evidence about one solver or node can change which pairs we try next.</li>
 </ul>
 <details><summary>How we score pairs and sample a batch</summary>
 <div class="math">R<sub>ij</sub> = (I<sub>solver</sub> + I<sub>node</sub> + 1<sub>open</sub> p<sub>ij</sub>) / Ĉ<sub>ij</sub></div>
-<p>Each information term estimates how much an observation will reduce uncertainty in one fitted parameter, using the joint covariance of the logistic model. We predict spend with ridge regression on revealed costs. For solve-only we omit both information terms.</p>
-<p>For all three priority rules we draw distinct nodes using each node’s highest score, then one solver per selected node. Both draws use squared scores as weights. A separate variant sampled pairs directly and averaged 18.48 new solves with 0.2430 test loss at $2,000.</p>
+<p><strong>Information gain.</strong> For each parameter, we estimate the variance before and after one additional attempt using the logistic model’s joint covariance. Each information term is half the log of the ratio of those variances. A pair earns more credit when it is expected to narrow uncertainty substantially.</p>
+<p><strong>Cost.</strong> We fit ridge regression to the revealed dollar costs, including failed attempts. We bound predictions between $0.50 and $40 to keep very small estimates from dominating the score. Solve-only uses the same denominator and drops both information terms.</p>
+<p><strong>Sampling.</strong> For each priority rule, we score a node by its best remaining pair, draw distinct nodes and then draw one solver for each. At both stages the sampling weight is the squared score. Doubling a positive score gives four times the weight. A variant that sampled pairs directly averaged 18.48 new solves and 0.2430 test loss at $2,000.</p>
 </details>
 <h3>Results &amp; takeaway</h3>
-<p>We replayed 2,267 observed pairs on 393 matched nodes. Each of 40 splits hid one result per node for testing and revealed another to initialize every policy. We counted distinct open nodes newly solved after initialization.</p>
+<p>Each newly solved open node counts once. The replay covers pairs that actually ran, so the comparison is an offline estimate.</p>
 <div class="budget" hidden><span>Additional budget</span><div role="group" aria-label="Additional budget in US dollars">
 <button type="button" data-budget="500" aria-pressed="false">$500</button><button type="button" data-budget="1000" aria-pressed="false">$1,000</button><button type="button" data-budget="2000" aria-pressed="true">$2,000</button>
 </div></div>
@@ -132,10 +135,11 @@
 </div>
 <details><summary>Does the ranking transfer to other nodes?</summary>
 <p>At the $2,000 threshold, a rule targeting ranking uncertainty reached a Spearman correlation of 0.994 with the dollar ranking fitted on the same panel. That reference includes the acquired observations. Correlation fell to 0.798 against a ranking fitted on 1,752 different nodes. Refitted priority reached 0.938 on that second comparison, versus 0.833 for solve-only. The two samples share 36 projects and differ in how often nodes were open.</p>
-<p>Each split started with about $1,949 in historical spend. We include the last attempt that crossed the extra spending threshold. Replay can only reveal pairs that actually ran. It cannot capture how a different policy would change future tasks.</p>
+<p>Each split started with about $1,949 in historical spend. We include the last attempt that crossed the extra spending threshold. The replay cannot capture how a different policy would change future tasks.</p>
 </details>
 <details open><summary>Separate test · Choosing a solver for a fixed node</summary>
-<p>We refitted logistic regression and gradient-boosted trees on earlier dispatches, averaged their success forecasts and divided by predicted worker minutes. We estimated immediate success by reweighting 4,784 logged decisions using the recorded probabilities of choosing each solver.</p>
+<p>For each of 4,784 decisions, we kept the dispatched node and eligible solvers fixed. The history rule uses past outcomes for each solver. Logistic regression and boosted trees also use the scheduler’s success forecast, rate and duration estimates, the definition setting and the number of eligible solvers. We trained on earlier decisions and tested each model separately and as an equal-weight average.</p>
+<p>Each rule divides its forecast by predicted worker minutes and samples in proportion to the squared ratio. To estimate success, we weight each recorded outcome by how likely the new rule was to choose that solver divided by its logged selection probability, then normalize the weights.</p>
 <table>
 <caption>34 projects · Historical open-node decisions</caption>
 <thead><tr><th>Routing rule</th><th>Success</th></tr></thead>
@@ -148,15 +152,6 @@
 </tbody></table>
 <p><strong>The blended rule merits a live test.</strong> The estimated gain was 4.31 percentage points over the deployed scheduler (95% project bootstrap interval 3.40–5.26). The blend’s differences from either individual model were inconclusive. This analysis includes operational failures and holds the dispatched node and eligible solvers fixed.</p>
 </details>
-</section>
-<section id="discussion">
-<h2><span>04</span>Decisions for our meeting</h2>
-<ol>
-<li><strong>Which leaderboard should we report?</strong> Should we keep a shared slope as the reference, test partial pooling for solver-specific slopes, and show an open-node ranking alongside the overall ranking?</li>
-<li><strong>Which forecast should drive selection?</strong> Start with the simpler structural model and check its calibration on new projects. Can we confirm which context fields are available before dispatch?</li>
-<li><strong>Can we run a controlled pilot on production?</strong> Compare the current scheduler, recalibrated solve-only selection and information-aware selection. What spend limit and run window can we allocate?</li>
-</ol>
-<p class="note"><strong>Proposed pilot.</strong> Randomize matched task pools across arms, keep budgets equal and maintain separate model states. Respect author provider restrictions. Record eligible candidates, both draw probabilities, costs, times and failures. Compare verified new solves and log loss on a common hidden panel at the same spend.</p>
 </section>
 <footer><a href="/#research">← Rose Xu · Research</a><a href="#top">Back to top ↑</a></footer>
 </main>
